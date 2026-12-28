@@ -1,4 +1,4 @@
-/*! Cafe Knotted - Mochi Cheesecake pre-order: menu link and pop-up (loads on every page of the site). Files 2026.12.27-5 */
+/*! Cafe Knotted - Mochi Cheesecake pre-order: menu link and pop-up (loads on every page of the site). Files 2026.12.27-6 */
 (function () {
   'use strict';
 

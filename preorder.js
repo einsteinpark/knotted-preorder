@@ -1,10 +1,10 @@
-/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-5 */
+/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-6 */
 (function () {
   'use strict';
 
   // Address of the order system (Google Apps Script web app). No secrets live in this file.
   var API = '__API_URL__';
-  var FILES = '2026.12.27-5';   // shown in the TEST MODE bar, so the owner can see which files a browser is running
+  var FILES = '2026.12.27-6';   // shown in the TEST MODE bar, so the owner can see which files a browser is running
 
   // Until ordering opens, the page says "Coming soon" straight away, and keeps saying it even if the order system
   // is not connected yet or cannot be reached. Once the order system answers, its own dates and cake details are shown.
@@ -233,6 +233,22 @@
   ].join('\n');
 
   // ------------------------------------------------------------------ views
+  /**
+   * "For example, order by 11:59 PM on Thu, Dec 31 for pick-up on Sun, Jan 3." The pick-up date in it is the first one that can still be
+   * ordered (before ordering opens: the first pick-up day), so the example is true on whatever day the page is read.
+   */
+  function exampleHtml() {
+    var ex = '', open = [], k;
+    if (D.state === 'open') { for (k in D.dates) if (D.dates[k] === 'open') open.push(k); if (open.length) ex = open.sort()[0]; }
+    else if (D.state === 'soon') ex = D.first || '';
+    if (!ex) return '';
+    return 'For example, order by ' + esc(D.cutoffLabel) + ' on <span class="kmc-nb">' + esc(shortDate(isoOf(dayNum(ex) - D.leadDays))) + '</span> for pick-up on <span class="kmc-nb">' + esc(shortDate(ex)) + '</span>.';
+  }
+
+  function limitText(full) {
+    return 'Limit ' + D.maxPerOrder + (D.maxPerOrder === 1 ? ' cake' : ' cakes') + ' per guest per pick-up day' + (full ? ' and per transaction.' : '.');
+  }
+
   function shell(inner, soon) {
     var flags = '';
     root.removeAttribute('data-kmc-soon');
@@ -246,7 +262,9 @@
       var lead = '';
       if (D && D.place) {
         var n = D.leadDays;
-        lead = '<p>6-inch whole cakes, made to order. Pick up at ' + esc(D.place) + ', ' + esc(String(D.address).split(',').slice(0, 2).join(',')) + '. Order by ' + esc(D.cutoffLabel) + ', ' + (WORDS[n] || n) + (n === 1 ? ' day' : ' days') + ' before your pick-up date.</p>';
+        lead = '<p>6-inch whole cakes. Pick up at ' + esc(D.place) + ', ' + esc(String(D.address).split(',').slice(0, 2).join(',')) + '.</p>' +
+          '<p id="kmc-lead-order">Order by ' + esc(D.cutoffLabel) + ', ' + (WORDS[n] || n) + (n === 1 ? ' day' : ' days') + ' before your pick-up date. <span id="kmc-lead-example">' + exampleHtml() + '</span></p>' +
+          ((D.state === 'open' || D.state === 'soon') && D.maxPerOrder ? '<p id="kmc-lead-limit">' + esc(limitText(true)) + '</p>' : '');
       }
       hero = '<div class="kmc-hero"><h1>Mochi Cheesecake <span class="kmc-nb">Pre-Order</span></h1>' + lead + '</div>';
     }
@@ -307,8 +325,8 @@
     var when = String(d.opensText), cut = when.indexOf(' (');   // a note in brackets at the end, as in "12:00 AM PT (midnight Sunday night)", is not bold
     shell('<div class="kmc-teaser"><div class="kmc-panel" id="kmc-panel"><h2>Coming soon</h2>' +
       '<p>Pre-orders open <b>' + esc(cut > 0 ? when.slice(0, cut) : when) + '</b>' + esc(cut > 0 ? when.slice(cut) : '') + '.<br>The first pick-up day is <b>' + esc(longDate(d.first)) + '</b>.</p></div>' +
-      (cakes ? '<section class="kmc-step" id="kmc-soon"><header><h2>The cakes</h2></header><div id="kmc-cakes">' + cakes + '</div>' +
-        '<p class="kmc-small">Allergy questions? Email ' + esc(d.help) + '.</p></section>' : '') + '</div>', true);
+      (cakes ? '<section class="kmc-step" id="kmc-soon" aria-label="The cakes"><div id="kmc-cakes">' + cakes + '</div>' +
+        '<p class="kmc-small" id="kmc-help">Any questions? Email ' + esc(d.help) + '.</p></section>' : '') + '</div>', true);
     root.setAttribute('data-kmc-soon', builtIn ? 'built-in' : 'live');
   }
 
@@ -340,8 +358,8 @@
           '<p class="kmc-legend"><span><i></i>Available</span><span><i class="kmc-s"></i>Sold out</span><span><i class="kmc-c"></i>Ordering closed</span></p>' +
           '<div class="kmc-cut" id="kmc-cut" hidden></div></section>' +
         '<section class="kmc-step"><header><span class="kmc-n">2</span><h2>Choose your cakes</h2></header>' +
-          '<div id="kmc-cakes"></div><p class="kmc-small" id="kmc-limit">Limit ' + esc(D.maxPerOrder) + (D.maxPerOrder === 1 ? ' cake' : ' cakes') + ' per person for each pick-up day.</p>' +
-          '<p class="kmc-small">Allergy questions? Email ' + esc(D.help) + ' before you order.</p></section>' +
+          '<div id="kmc-cakes"></div><p class="kmc-small" id="kmc-limit">' + esc(limitText()) + '</p>' +
+          '<p class="kmc-small" id="kmc-help">Any questions? Email ' + esc(D.help) + '.</p></section>' +
         '<section class="kmc-step"><header><span class="kmc-n">3</span><h2>Pick-up time</h2></header>' +
           '<div class="kmc-pick"><label class="kmc-l" for="kmc-time">Pick-up window</label><select class="kmc-in" id="kmc-time">' + opts + '</select></div>' +
           '<p class="kmc-small">Pick-ups are ' + esc(D.hoursText) + ', every day.</p></section>' +
@@ -463,7 +481,7 @@
     if (t > 0) html += '<div class="kmc-line"><span>Sales tax (' + esc(D.taxPercent) + '%)</span><span>' + money(t) + '</span></div>';
     html += '<div class="kmc-line kmc-total"><span>Total</span><span id="kmc-total">' + money(subtotal() + t) + '</span></div>';
     $('lines').innerHTML = html;
-    $('agree-text').textContent = 'Free cancellation until ' + (S.date ? cutoffOf(S.date) : 'the order cutoff') + '. After that, cakes are made to order and can\u2019t be changed or refunded.';
+    $('agree-text').textContent = 'Free cancellation until ' + (S.date ? cutoffOf(S.date) : 'the order cutoff') + '. After that, no changes or refunds.';
     var m = missing();
     $('todo').innerHTML = m.map(function (x) { return '<li>' + x + '</li>'; }).join('');
     $('todo').hidden = m.length === 0 || S.busy;
@@ -483,6 +501,8 @@
       if (!j || !j.ok || !$('form') || S.busy) return;
       if (j.state !== 'open') { D = j; showState(); return; }
       D.dates = j.dates;
+      var example = $('lead-example');
+      if (example) example.innerHTML = exampleHtml();     // the example under the title moves on as days close or sell out
       if (S.date && D.dates[S.date] !== 'open') {
         var was = S.date; S.date = null; save();
         showFormError(shortDate(was) + ' is no longer available. Please choose another date.');
