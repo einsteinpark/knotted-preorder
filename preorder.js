@@ -1,9 +1,10 @@
-/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-4 */
+/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-5 */
 (function () {
   'use strict';
 
   // Address of the order system (Google Apps Script web app). No secrets live in this file.
   var API = '__API_URL__';
+  var FILES = '2026.12.27-5';   // shown in the TEST MODE bar, so the owner can see which files a browser is running
 
   // Until ordering opens, the page says "Coming soon" straight away, and keeps saying it even if the order system
   // is not connected yet or cannot be reached. Once the order system answers, its own dates and cake details are shown.
@@ -110,6 +111,7 @@
     // banners
     '#kmc .kmc-flag{background:#fff3d9;color:#5b3d06;border:1px solid #ecd9a6;border-radius:10px;padding:9px 14px;font-size:13.5px;margin:0 0 14px;text-align:center}',
     '#kmc .kmc-flag.kmc-test{background:#1d120d;color:#ffd9a8;border-color:#1d120d;font-weight:600;letter-spacing:.03em}',
+    '#kmc .kmc-flag .kmc-v{font-weight:400;opacity:.75;white-space:nowrap}',
     '#kmc .kmc-note{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:14.5px;margin:0 0 16px}',
     // hero
     '#kmc .kmc-hero{padding:8px 0 4px;text-align:center}',
@@ -234,7 +236,7 @@
   function shell(inner, soon) {
     var flags = '';
     root.removeAttribute('data-kmc-soon');
-    if (TEST && !soon) flags += '<div class="kmc-flag kmc-test" id="kmc-flag-test">TEST MODE \u00b7 practice orders only \u00b7 no real charges</div>';
+    if (TEST && !soon) flags += '<div class="kmc-flag kmc-test" id="kmc-flag-test">TEST MODE \u00b7 practice orders only \u00b7 no real charges<span class="kmc-v" id="kmc-files"> \u00b7 files ' + FILES + '</span></div>';
     if (D && D.preview && !soon) {
       var note = D.note === undefined ? 'Private preview. The public page opens ' + D.opensText + '.' : D.note;
       if (note) flags += '<div class="kmc-flag" id="kmc-flag-preview">' + esc(note) + '</div>';
@@ -534,7 +536,9 @@
 
   function confirmPaid(sid, attempt) {
     if (attempt === 0) loading('Confirming your order\u2026');
-    api('GET', { a: 'order', sid: sid }, 2).then(function (j) {
+    // Sent as a POST: Google's web apps turn away any address that has a parameter named "sid" or "c" in it (those two names are
+    // reserved, and the answer is an error page). Inside the body of a POST the name is only text, and the order system reads it there.
+    api('POST', { a: 'order', sid: sid }, 2).then(function (j) {
       if (j && j.ok && j.status === 'paid') {
         var o = j.order;
         store('form', null); store('pending', null);
