@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Cafe Knotted pre-order files</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 20px 72px; background: #f8f1e6; color: #2a1811; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.25; text-wrap: balance; }
+  .sub { margin: 0 0 22px; color: #6d5a4f; }
+  .verdict { margin: 0 0 18px; padding: 14px 16px; border-radius: 10px; border: 1px solid #d9cbb8; background: #fffdf9; font-weight: 600; }
+  .verdict.good { border-color: #2f6b4a; background: #edf6f0; color: #1d4a32; }
+  .verdict.bad { border-color: #a3261b; background: #fbeeec; color: #7c1d14; }
+  ul { list-style: none; margin: 0 0 22px; padding: 0; border: 1px solid #d9cbb8; border-radius: 10px; background: #fffdf9; }
+  li { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding: 10px 16px; border-top: 1px solid #ece2d3; }
+  li:first-child { border-top: 0; }
+  li b { font-weight: 600; overflow-wrap: anywhere; }
+  li span { flex: none; color: #6d5a4f; font-variant-numeric: tabular-nums; }
+  li.good span { color: #1d4a32; }
+  li.bad span { color: #a3261b; font-weight: 600; }
+  .box { margin: 0 0 22px; padding: 14px 16px; border: 1px solid #d9cbb8; border-radius: 10px; background: #fffdf9; }
+  .box h2 { margin: 0 0 6px; font-size: 17px; }
+  .box p { margin: 0 0 10px; }
+  .box p:last-child { margin-bottom: 0; }
+  code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { overflow-wrap: anywhere; background: #f1e7d8; padding: 1px 5px; border-radius: 4px; }
+  pre { margin: 0 0 12px; padding: 12px; overflow-x: auto; background: #2a1811; color: #f8f1e6; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fine { color: #6d5a4f; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cafe Knotted pre-order files</h1>
+  <p class="sub">This page checks that the files behind the Mochi Cheesecake Pre-Order page are in place. Customers never see it.</p>
+  <p class="verdict" id="verdict" role="status">Checking the files…</p>
+  <ul id="list" aria-label="Files"></ul>
+  <div id="address"></div>
+  <p class="fine">Changed a file? GitHub can take a few minutes to show the new one. Reload this page to check again.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var EXPECTED = 'https://einsteinpark.github.io/knotted-preorder/';
+  var FILES = [
+    { name: 'preorder.js', what: 'the order page', mark: 'knotted-mochi-preorder' },
+    { name: 'site.js', what: 'the pop-up and menu link', mark: 'kmp-' },
+    { name: 'blueberry.jpg', what: 'cake photo' },
+    { name: 'matcha.jpg', what: 'cake photo' },
+    { name: 'half.jpg', what: 'cake photo' },
+    { name: 'promo.jpg', what: 'pop-up picture' }
+  ];
+  var BASE = location.origin + location.pathname.replace(/[^\/]*$/, '');
+  var list = document.getElementById('list'), verdict = document.getElementById('verdict'), address = document.getElementById('address');
+  var left = FILES.length, missing = [], versions = {};
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  function finish() {
+    var v = Object.keys(versions);
+    if (missing.length) {
+      verdict.className = 'verdict bad';
+      verdict.textContent = (missing.length === 1 ? 'One file is missing: ' : missing.length + ' files are missing: ') + missing.join(', ') + '.';
+      address.innerHTML = '<div class="box"><h2>How to fix it</h2><p>Upload ' + (missing.length === 1 ? 'the missing file' : 'the missing files') +
+        ' to the same place as this page: the top level of the repository, not inside a folder. File names must be exactly as listed, in small letters. Then wait two minutes and reload this page.</p></div>';
+      return;
+    }
+    if (v.length !== 1) {
+      verdict.className = 'verdict bad';
+      verdict.textContent = 'The two script files are from different versions (' + (v.join(' and ') || 'unknown') + ').';
+      address.innerHTML = '<div class="box"><h2>How to fix it</h2><p>Upload preorder.js and site.js again from the same download, then wait a few minutes and reload this page.</p></div>';
+      return;
+    }
+    verdict.className = 'verdict good';
+    verdict.textContent = 'All 6 files are in place. Version ' + v[0] + '.';
+    if (BASE === EXPECTED) {
+      address.innerHTML = '<div class="box"><h2>Address</h2><p>These files are at <code>' + esc(BASE) + '</code>, which is the address already written into the two pieces of code for Squarespace. Nothing to change.</p></div>';
+    } else {
+      var header = '<!-- Mochi Cheesecake Pre-Order: pop-up and menu link -->\n<script>if(Date.now()>=Date.UTC(2027,0,29,8,0,0))document.documentElement.className+=\' kmc-nav-off\';<\/script>\n<style>\n' +
+        '.kmc-nav-off .header a[href="/mochi-cheesecake-pre-order"]{display:none!important}\n.kmc-nav-off .header-nav-item:has(> a[href="/mochi-cheesecake-pre-order"]){display:none!important}\n' +
+        '.kmc-nav-off .header-menu-nav-item:has(> a[href="/mochi-cheesecake-pre-order"]){display:none!important}\n</style>\n<script async src="' + BASE + 'site.js"><\/script>';
+      var block = '<div id="knotted-mochi-preorder" data-api="PASTE-WEB-APP-URL-HERE"></div>\n<script src="' + BASE + 'preorder.js" defer><\/script>';
+      address.innerHTML = '<div class="box"><h2>Address: use the code below</h2><p>These files are at <code>' + esc(BASE) + '</code>. The guide expected <code>' + esc(EXPECTED) +
+        '</code>, so use these two pieces of code in Squarespace instead of the ones in the guide.</p><p><b>1. Code Injection, Header</b></p><pre>' + esc(header) +
+        '</pre><p><b>2. Code block on the order page</b> (put your web app URL in place of PASTE-WEB-APP-URL-HERE)</p><pre>' + esc(block) + '</pre></div>';
+    }
+  }
+  function done(item, li, ok, note) {
+    li.className = ok ? 'good' : 'bad';
+    li.lastChild.textContent = ok ? (note || 'Found') : (note || 'Missing');
+    if (!ok) missing.push(item.name);
+    if (--left === 0) finish();
+  }
+
+  if (location.protocol === 'file:') {
+    verdict.className = 'verdict bad';
+    verdict.textContent = 'Open this page from its GitHub address, not from your computer.';
+    return;
+  }
+  FILES.forEach(function (item) {
+    var li = document.createElement('li');
+    li.innerHTML = '<b>' + esc(item.name) + '</b><span>Checking…</span>';
+    li.firstChild.title = item.what;
+    list.appendChild(li);
+    var url = BASE + item.name + '?check=' + Date.now();
+    if (item.mark) {
+      fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('missing'); return r.text(); }).then(function (text) {
+        if (text.indexOf(item.mark) < 0) return done(item, li, false, 'Not the right file');
+        var m = /Files (\d{4}\.\d\d\.\d\d-\d+)/.exec(text), ver = m ? m[1] : 'unknown';
+        versions[ver] = true;
+        done(item, li, true, 'Found, version ' + ver);
+      }).catch(function () { done(item, li, false); });
+    } else {
+      var img = new Image();
+      img.onload = function () { done(item, li, img.naturalWidth > 0, img.naturalWidth > 0 ? '' : 'Not a picture'); };
+      img.onerror = function () { done(item, li, false); };
+      img.src = url;
+    }
+  });
+})();
+</script>
+</body>
+</html>
