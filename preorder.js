@@ -1,10 +1,10 @@
-/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-6 */
+/*! Cafe Knotted - Mochi Cheesecake Pre-Order page. Files 2026.12.27-7 */
 (function () {
   'use strict';
 
   // Address of the order system (Google Apps Script web app). No secrets live in this file.
   var API = '__API_URL__';
-  var FILES = '2026.12.27-6';   // shown in the TEST MODE bar, so the owner can see which files a browser is running
+  var FILES = '2026.12.27-7';   // shown in the TEST MODE bar, so the owner can see which files a browser is running
 
   // Until ordering opens, the page says "Coming soon" straight away, and keeps saying it even if the order system
   // is not connected yet or cannot be reached. Once the order system answers, its own dates and cake details are shown.
@@ -28,6 +28,7 @@
   var D = null;                 // set-up data from the order system
   var TEST = false;             // true when the order system runs on Stripe test keys
   var S = { date: null, qty: {}, time: '', busy: false };
+  var M = null;                 // the order opened from the link in a confirmation email: { no, t, o: the order, form: what the change form needs }
   var root, timer = null, openTimer = null;
 
   // ------------------------------------------------------------------ helpers
@@ -221,6 +222,12 @@
     '#kmc ul.kmc-ul li{list-style:disc;margin:4px 0}',
     '#kmc .kmc-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}',
     '#kmc .kmc-row .kmc-btn{flex:1 1 200px}',
+    '#kmc .kmc-done>.kmc-btn{margin-top:16px}',
+    '#kmc .kmc-done>.kmc-note{margin:0 0 18px}',
+    '#kmc .kmc-hero+.kmc-note{margin-top:18px}',
+    '#kmc .kmc-sum .kmc-btn+.kmc-btn{margin-top:10px}',
+    '#kmc .kmc-sum .kmc-policy{font-size:13.5px;margin:14px 0}',
+    '#kmc .kmc-line.kmc-quiet{color:var(--muted)}',
     '#kmc .kmc-spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);margin:0 auto 14px;animation:kmc-spin .8s linear infinite}',
     '@keyframes kmc-spin{to{transform:rotate(360deg)}}',
     '@media (prefers-reduced-motion:reduce){#kmc .kmc-spin{animation-duration:2.4s}}',
@@ -260,7 +267,7 @@
     var hero = '';
     if (root.getAttribute('data-hero') !== 'off') {
       var lead = '';
-      if (D && D.place) {
+      if (D && D.place && !D.manage) {
         var n = D.leadDays;
         lead = '<p>6-inch whole cakes. Pick up at ' + esc(D.place) + ', ' + esc(String(D.address).split(',').slice(0, 2).join(',')) + '.</p>' +
           '<p id="kmc-lead-order">Order by ' + esc(D.cutoffLabel) + ', ' + (WORDS[n] || n) + (n === 1 ? ' day' : ' days') + ' before your pick-up date. <span id="kmc-lead-example">' + exampleHtml() + '</span></p>' +
@@ -436,7 +443,10 @@
     }
     $('cals').innerHTML = html;
     var cut = $('cut');
-    if (S.date) { cut.hidden = false; cut.innerHTML = '<b>' + longDate(S.date) + '</b> \u00b7 ordering and free cancellation close <b>' + esc(cutoffOf(S.date)) + '</b>.'; }
+    if (S.date) {
+      cut.hidden = false;
+      cut.innerHTML = '<b>' + longDate(S.date) + '</b> \u00b7 ' + (D.manage ? 'changes' : (D.changes ? 'ordering, changes' : 'ordering')) + ' and free cancellation close <b>' + esc(cutoffOf(S.date)) + '</b>.';
+    }
     else if (allSoldOut()) { cut.hidden = false; cut.textContent = 'Every remaining date is sold out right now. A cake can come back on sale if someone cancels, so it is worth checking again.'; }
     else cut.hidden = true;
   }
@@ -446,10 +456,12 @@
     var html = '', atMax = totalQty() >= D.maxPerOrder;
     for (var i = 0; i < D.flavors.length; i++) {
       var f = D.flavors[i], q = S.qty[f.id] || 0;
+      var own = (D.manage && M) ? (M.o.qty[f.id] || 0) : 0;      // cakes of this kind already on the order being changed
+      var canAdd = !atMax && (f.on || q < own);
       html += '<div class="kmc-cake">' + cakeInfo(f, true) +
-        (f.on
+        ((f.on || own > 0)
           ? '<div class="kmc-qty" role="group" aria-label="Quantity, ' + esc(f.name) + '"><button type="button" data-f="' + f.id + '" data-d="-1" aria-label="Remove one ' + esc(f.short) + '"' + (q === 0 ? ' disabled' : '') + '>\u2212</button>' +
-            '<output aria-live="polite">' + q + '</output><button type="button" data-f="' + f.id + '" data-d="1" aria-label="Add one ' + esc(f.short) + '"' + (atMax ? ' disabled' : '') + '>+</button></div>'
+            '<output aria-live="polite">' + q + '</output><button type="button" data-f="' + f.id + '" data-d="1" aria-label="Add one ' + esc(f.short) + '"' + (canAdd ? '' : ' disabled') + '>+</button></div>'
           : '<div class="kmc-off">Not available right now</div>') +
         '</div>';
     }
@@ -481,7 +493,7 @@
     if (t > 0) html += '<div class="kmc-line"><span>Sales tax (' + esc(D.taxPercent) + '%)</span><span>' + money(t) + '</span></div>';
     html += '<div class="kmc-line kmc-total"><span>Total</span><span id="kmc-total">' + money(subtotal() + t) + '</span></div>';
     $('lines').innerHTML = html;
-    $('agree-text').textContent = 'Free cancellation until ' + (S.date ? cutoffOf(S.date) : 'the order cutoff') + '. After that, no changes or refunds.';
+    $('agree-text').textContent = (D.changes ? 'You can change or cancel your order until ' : 'Free cancellation until ') + (S.date ? cutoffOf(S.date) : 'the order cutoff') + '. After that, no changes or refunds.';
     var m = missing();
     $('todo').innerHTML = m.map(function (x) { return '<li>' + x + '</li>'; }).join('');
     $('todo').hidden = m.length === 0 || S.busy;
@@ -537,13 +549,20 @@
     });
   }
 
-  /** Lets go of cakes held by a checkout the customer walked away from. */
+  /** Lets go of cakes held by a checkout the customer walked away from. Resolves with the order system's answer (nothing if it could not be reached). */
   function releasePending(code) {
     var hold = code || store('pending');
     store('pending', null);
     if (!hold || hold.indexOf('.') < 0) return Promise.resolve();
     var i = hold.indexOf('.');
     return api('POST', { a: 'release', o: hold.slice(0, i), t: hold.slice(i + 1) }).catch(function () {});
+  }
+
+  /** What to tell a customer who came back from the payment page for a change. If the payment did go through, the order shown is already the new one. */
+  function backNote(j) {
+    if (j && j.status === 'paid') return 'Your payment went through. This is your order now.';
+    if (j && j.status === 'void') return 'This order had already been cancelled, so it was not changed. Your payment has been refunded to your original payment method.';
+    return 'No payment was taken. Your order is unchanged.';
   }
 
   // ------------------------------------------------------------------ after payment
@@ -554,19 +573,38 @@
       '<div><span>Cakes</span><span>' + cakes + '</span></div><div><span>' + paidLabel + '</span><span>' + money(o.total) + '</span></div></div>';
   }
 
+  /** The short list under a confirmed or changed order: what to do at pick-up, and until when it can still be changed or cancelled. */
+  function afterList(o) {
+    return '<ul class="kmc-ul"><li>At pick-up, give the name on the order or your order number.</li>' +
+      (o.canCancel
+        ? (o.canChange ? '<li>Need to change or cancel? Use the link in your email any time before <b>' + esc(o.cancelBy) + '</b>.</li>'
+          : '<li>Need to cancel? Use the link in your email any time before <b>' + esc(o.cancelBy) + '</b> for a full refund.</li>') + '<li>After that, no changes or refunds.</li>'
+        : '<li>The cut-off for this pick-up date has passed, so there are no changes or refunds.</li>') + '</ul>';
+  }
+
   function confirmPaid(sid, attempt) {
     if (attempt === 0) loading('Confirming your order\u2026');
     // Sent as a POST: Google's web apps turn away any address that has a parameter named "sid" or "c" in it (those two names are
     // reserved, and the answer is an error page). Inside the body of a POST the name is only text, and the order system reads it there.
     api('POST', { a: 'order', sid: sid }, 2).then(function (j) {
+      if (j && j.ok && j.status === 'paid' && j.changed) {     // the payment was the price difference for a change to an order
+        store('pending', null); store('change', null);
+        showChanged(j.order, j.paidMore || 0, 0);
+        return;
+      }
+      if (j && j.ok && j.status === 'void') {
+        store('pending', null); store('change', null);
+        panel('This change could not be made', 'Order <b>' + esc(j.order) + '</b> had already been cancelled, so it was not changed. Your payment of <b>' + money(j.amount) + '</b> has been refunded to your original payment method. ' +
+          'It usually shows up within 5 to 10 business days. Questions? Email ' + esc(j.help || (D && D.help) || 'hello@cafeknotted.com') + '.', 'Back to the order page');
+        $('retry').onclick = function () { window.location.assign(cleanUrl()); };
+        return;
+      }
       if (j && j.ok && j.status === 'paid') {
         var o = j.order;
         store('form', null); store('pending', null);
         shell('<div class="kmc-done" id="kmc-done"><div class="kmc-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
           '<h2>You\u2019re all set, ' + esc(o.firstName) + '.</h2><p>Order <b>' + esc(o.no) + '</b> is confirmed and paid. A confirmation email is on its way.</p>' + orderBox(o, 'Paid') +
-          '<ul class="kmc-ul"><li>At pick-up, give the name on the order or your order number.</li>' +
-          (o.canCancel ? '<li>Need to cancel? Use the link in your email any time before <b>' + esc(o.cancelBy) + '</b> for a full refund.</li><li>After that your cake is in production and the order is final.</li>' : '<li>Your cake is now in production, so this order is final.</li>') +
-          '</ul><p><a href="' + esc(cleanUrl()) + '" id="kmc-again">Place another order</a></p></div>');
+          afterList(o) + '<p><a href="' + esc(cleanUrl()) + '" id="kmc-again">Place another order</a></p></div>');
         scrollTop();
         return;
       }
@@ -584,47 +622,309 @@
     });
   }
 
-  // ------------------------------------------------------------------ cancel page
-  function showCancel(code) {
-    var i = code.indexOf('.');
-    var no = i > 0 ? code.slice(0, i) : code, t = i > 0 ? code.slice(i + 1) : '';
-    loading('Finding your order\u2026');
-    api('GET', { a: 'lookup', o: no, t: t }, 2).then(function (j) {
-      if (!j || !j.ok) { panel('We couldn\u2019t find that order', esc((j && j.message) || 'Please use the link in your confirmation email.')); return; }
-      drawCancel(j.order, no, t);
-    }).catch(showError);
+  // ------------------------------------------------------------------ the page behind the link in the confirmation email: change or cancel
+  function lookup(no, t, tries) {
+    return api('GET', { a: 'lookup', o: no, t: t }, tries || 1).then(function (j) {
+      if (j && j.ok) M = { no: no, t: t, o: j.order, form: j.form || null };
+      return j;
+    });
   }
 
-  function drawCancel(o, no, t, justCancelled, refunded) {
+  function showCancel(code, note) {
+    var i = code.indexOf('.');
+    var no = i > 0 ? code.slice(0, i) : code, t = i > 0 ? code.slice(i + 1) : '';
+    clearTimeout(timer);
+    loading('Finding your order\u2026');
+    lookup(no, t, 2).then(function (j) {
+      if (!j || !j.ok) { panel('We couldn\u2019t find that order', esc((j && j.message) || 'Please use the link in your confirmation email.')); return; }
+      drawCancel(j.order, no, t, false, 0, note);
+    }).catch(function () {
+      panel('We couldn\u2019t load your order', 'Please check your connection and try again.', 'Try again');
+      $('retry').onclick = function () { showCancel(code, note); };
+    });
+  }
+
+  function drawCancel(o, no, t, justCancelled, refunded, note) {
+    clearTimeout(timer);
     var body;
+    var canChange = !!(o.canChange && M && M.no === no && M.form);    // an order system that does not offer changes leaves only cancelling
     if (o.status === 'cancelled') {
       body = '<h2>' + (justCancelled ? 'Your order is cancelled' : 'This order is already cancelled') + '</h2>' +
         (justCancelled && refunded ? '<p>We have refunded <b>' + money(refunded) + '</b> to your original payment method. It usually shows up within 5 to 10 business days. A confirmation email is on its way.</p>' : '') +
         orderBox(o, justCancelled && refunded ? 'Refunded' : 'Order total') + '<p><a href="' + esc(cleanUrl()) + '">Back to the order page</a></p>';
+    } else if (canChange) {
+      body = '<h2>Your <span class="kmc-nb">pre-order</span></h2><p>You can change or cancel this order until <b>' + esc(o.cancelBy) + '</b>. After that, no changes or refunds.</p>' + orderBox(o, 'Paid') +
+        '<div class="kmc-err" id="kmc-err" role="alert" hidden></div>' +
+        '<button type="button" class="kmc-btn" id="kmc-do-change">Change date, time or cakes</button>' +
+        '<div class="kmc-row"><button type="button" class="kmc-btn kmc-danger" id="kmc-do-cancel">Cancel order and refund ' + money(o.total) + '</button>' +
+        '<a class="kmc-btn kmc-ghost" id="kmc-keep" href="' + esc(cleanUrl()) + '">Keep my order as it is</a></div>';
     } else if (o.canCancel) {
       body = '<h2>Cancel your <span class="kmc-nb">pre-order?</span></h2><p>You can cancel for a full refund until <b>' + esc(o.cancelBy) + '</b>.</p>' + orderBox(o, 'Paid') +
         '<div class="kmc-err" id="kmc-err" role="alert" hidden></div>' +
         '<div class="kmc-row"><button type="button" class="kmc-btn kmc-danger" id="kmc-do-cancel">Cancel order and refund ' + money(o.total) + '</button>' +
         '<a class="kmc-btn kmc-ghost" id="kmc-keep" href="' + esc(cleanUrl()) + '">Keep my order</a></div>';
     } else {
-      body = '<h2>This order can no longer be cancelled</h2><p>Free cancellation ended <b>' + esc(o.cancelBy) + '</b>. Your cake is now in production, so the order is final.</p>' + orderBox(o, 'Paid') +
+      body = '<h2>This order can no longer be changed or cancelled</h2><p>Changes and free cancellation ended <b>' + esc(o.cancelBy) + '</b>.</p>' + orderBox(o, 'Paid') +
         '<p>Questions? Email <a href="mailto:' + esc(o.help) + '">' + esc(o.help) + '</a>.</p>';
     }
-    shell('<div class="kmc-done" id="kmc-cancel">' + body + '</div>');
+    shell('<div class="kmc-done" id="kmc-cancel">' + (note ? '<div class="kmc-note" id="kmc-manage-note" role="status">' + esc(note) + '</div>' : '') + body + '</div>');
+    var go = $('do-change');
+    if (go) go.onclick = function () { showChange(); scrollTop(); };
     var btn = $('do-cancel');
     if (btn) btn.onclick = function () {
       if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Yes, cancel my order'; return; }
       btn.disabled = true; btn.textContent = 'Cancelling\u2026';
+      if (go) go.disabled = true;
       api('POST', { a: 'cancel', o: no, t: t }).then(function (j) {
-        if (j && j.ok) { drawCancel(j.order, no, t, !j.already, j.refunded); scrollTop(); return; }
+        if (j && j.ok) { store('change', null); if (M) M.o = j.order; drawCancel(j.order, no, t, !j.already, j.refunded); scrollTop(); return; }
         btn.disabled = false; btn.removeAttribute('data-sure'); btn.textContent = 'Cancel order and refund ' + money(o.total);
+        if (go) go.disabled = false;
         showFormError((j && j.message) || 'Something went wrong. Please try again.');
-        if (j && j.code === 'toolate') { o.canCancel = false; drawCancel(o, no, t); }
+        if (j && j.code === 'toolate') { o.canCancel = false; o.canChange = false; drawCancel(o, no, t); }
       }).catch(function () {
         btn.disabled = false; btn.removeAttribute('data-sure'); btn.textContent = 'Cancel order and refund ' + money(o.total);
+        if (go) go.disabled = false;
         showFormError('We couldn\u2019t reach the order system. Please try again.');
       });
     };
+  }
+
+  // ------------------------------------------------------------------ changing an order: new date, time or cakes
+  /** The order system sends what the change form needs with the order. It becomes the page's set-up data while the form is open. */
+  function adoptForm() {
+    var f = M.form, o = M.o;
+    D = {
+      manage: true, state: 'open', changes: true,
+      first: f.first, last: f.last, leadDays: f.leadDays, cutoffLabel: f.cutoffLabel, maxPerOrder: f.maxPerOrder, holdMinutes: f.holdMinutes,
+      taxPercent: f.taxPercent, minCharge: f.minCharge || 0, flavors: f.flavors, windows: f.windows.slice(), hoursText: f.hoursText, dates: f.dates,
+      place: o.place, address: o.address, help: o.help
+    };
+    if (D.windows.indexOf(o.window) < 0) D.windows.unshift(o.window);     // a pick-up time that is no longer offered can still be kept
+  }
+
+  /** Price of a set of cakes today, sales tax included. Worked out the same way as on the order form and by the order system. */
+  function totalFor(qty) {
+    var n = 0;
+    for (var i = 0; i < D.flavors.length; i++) {
+      var line = D.flavors[i].price * (qty[D.flavors[i].id] || 0);
+      n += line + (D.taxPercent > 0 ? Math.round(line * D.taxPercent / 100) : 0);
+    }
+    return n;
+  }
+
+  /** What the change costs, in cents: above zero is paid now, below zero goes back to the card. The order system works out the same figure and checks it. */
+  function changeDelta() {
+    var was = totalFor(M.o.qty), will = totalFor(S.qty), paid = M.o.total;
+    if (will > was) return (will - was) < D.minCharge ? 0 : will - was;
+    if (will < was && was > 0) return -Math.min(paid, Math.round(paid * (was - will) / was));
+    return 0;
+  }
+
+  function sameAsOrder() {
+    if (S.date !== M.o.date || S.time !== M.o.window) return false;
+    for (var i = 0; i < D.flavors.length; i++) if ((S.qty[D.flavors[i].id] || 0) !== (M.o.qty[D.flavors[i].id] || 0)) return false;
+    return true;
+  }
+
+  function showChange(message) {
+    clearTimeout(timer);
+    adoptForm();
+    var o = M.o, saved = store('change');
+    if (!saved || saved.no !== M.no) saved = null;       // what the customer had picked before going to the payment page, if they come back
+    S.date = D.dates[o.date] === 'open' ? o.date : null;
+    S.qty = {}; S.time = o.window; S.busy = false;
+    for (var i = 0; i < D.flavors.length; i++) S.qty[D.flavors[i].id] = o.qty[D.flavors[i].id] || 0;
+    if (saved) {
+      if (saved.date && D.dates[saved.date] === 'open') S.date = saved.date;
+      if (D.windows.indexOf(saved.time) >= 0) S.time = saved.time;
+      var n = 0, q = {}, ok = !!saved.qty;
+      for (var k = 0; ok && k < D.flavors.length; k++) {
+        var f = D.flavors[k], v = Math.floor(Number(saved.qty[f.id]) || 0);
+        if (v < 0 || (v > (o.qty[f.id] || 0) && !f.on)) ok = false;
+        q[f.id] = v; n += v;
+      }
+      if (ok && n >= 1 && n <= D.maxPerOrder) S.qty = q;
+    }
+    var opts = '';
+    for (var w = 0; w < D.windows.length; w++) opts += '<option value="' + esc(D.windows[w]) + '">' + esc(D.windows[w]) + '</option>';
+    var cakes = o.items.map(function (it) { return it.qty + ' \u00d7 ' + esc(it.name); }).join(', ');
+    shell(
+      '<div class="kmc-note" id="kmc-change-note">You are changing order <b>' + esc(o.no) + '</b>: ' + esc(o.dateLong) + ', ' + esc(o.window) + ', ' + cakes + '. Nothing changes until you save.</div>' +
+      '<div class="kmc-note" id="kmc-notice" role="status" hidden></div>' +
+      '<div class="kmc-grid" id="kmc-change"><div>' +
+        '<section class="kmc-step"><header><span class="kmc-n">1</span><h2>Pick-up date</h2></header>' +
+          '<div id="kmc-cals"></div>' +
+          '<p class="kmc-legend"><span><i></i>Available</span><span><i class="kmc-s"></i>Sold out</span><span><i class="kmc-c"></i>Ordering closed</span></p>' +
+          '<div class="kmc-cut" id="kmc-cut" hidden></div></section>' +
+        '<section class="kmc-step"><header><span class="kmc-n">2</span><h2>Cakes</h2></header>' +
+          '<div id="kmc-cakes"></div><p class="kmc-small" id="kmc-limit">' + esc(limitText()) + '</p>' +
+          '<p class="kmc-small" id="kmc-help">Any questions? Email ' + esc(D.help) + '.</p></section>' +
+        '<section class="kmc-step"><header><span class="kmc-n">3</span><h2>Pick-up time</h2></header>' +
+          '<div class="kmc-pick"><label class="kmc-l" for="kmc-time">Pick-up window</label><select class="kmc-in" id="kmc-time">' + opts + '</select></div>' +
+          '<p class="kmc-small">Pick-ups are ' + esc(D.hoursText) + ', every day.</p></section>' +
+      '</div>' +
+      '<aside class="kmc-sum" aria-label="Your change">' +
+        '<h2>Your change</h2>' +
+        '<dl><dt>Order</dt><dd>' + esc(o.no) + '</dd><dt>Pick-up</dt><dd id="kmc-sum-date">\u2014</dd><dt>Time</dt><dd id="kmc-sum-time">\u2014</dd><dt>Where</dt><dd>' + esc(D.place) + '<br>' + esc(String(D.address).split(',')[0]) + '</dd></dl>' +
+        '<div class="kmc-lines" id="kmc-lines" aria-live="polite"></div>' +
+        '<p class="kmc-policy" id="kmc-policy"></p>' +
+        '<div class="kmc-err" id="kmc-err" role="alert" hidden></div>' +
+        '<ul class="kmc-todo" id="kmc-todo"></ul>' +
+        '<button type="button" class="kmc-btn" id="kmc-save" disabled>Save changes</button>' +
+        '<button type="button" class="kmc-btn kmc-ghost" id="kmc-back">Back, keep my order as it is</button>' +
+        '<div class="kmc-fine" id="kmc-fine"></div>' +
+      '</aside></div>'
+    );
+    $('time').value = S.time;
+    $('time').onchange = function () { S.time = this.value; keepChange(); renderChange(); };
+    $('save').onclick = saveChange;
+    $('back').onclick = function () { if (S.busy) return; store('change', null); drawCancel(M.o, M.no, M.t); scrollTop(); };
+    $('cals').onclick = function (e) {
+      var b = e.target.closest ? e.target.closest('button.kmc-day') : null;
+      if (!b || b.disabled || S.busy) return;
+      S.date = b.getAttribute('data-iso'); keepChange(); hideError(); renderCal(); renderChange();
+    };
+    $('cakes').onclick = function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-f]') : null;
+      if (!b || b.disabled || S.busy) return;
+      var id = b.getAttribute('data-f'), d = +b.getAttribute('data-d');
+      var q = S.qty[id] + d;
+      if (q < 0 || (d > 0 && totalQty() >= D.maxPerOrder)) return;
+      S.qty[id] = q; keepChange(); hideError(); renderCakes(); renderChange();
+      var again = root.querySelector('button[data-f="' + id + '"][data-d="' + d + '"]');
+      if (again && !again.disabled) again.focus();
+    };
+    renderCal(); renderCakes(); renderChange();
+    if (message) notice(message);
+    timer = setTimeout(refreshChange, 60000);
+  }
+
+  function keepChange() { store('change', { no: M.no, date: S.date, qty: S.qty, time: S.time }); }
+
+  function changeMissing() {
+    var m = [];
+    if (!S.date) m.push('Choose a pick-up date');
+    if (totalQty() === 0) m.push('Keep at least one cake. To drop the whole order, go back and cancel it');
+    if (!S.time) m.push('Choose a pick-up time');
+    if (!m.length && sameAsOrder()) m.push('Change the date, the time or the cakes');
+    return m;
+  }
+
+  function renderChange() {
+    var o = M.o;
+    $('sum-date').textContent = S.date ? shortDate(S.date) : '\u2014';
+    $('sum-time').textContent = S.time || '\u2014';
+    var was = totalFor(o.qty), will = totalFor(S.qty), delta = changeDelta();
+    // When what was paid is today's price of the cakes on the order, the sums are shown line by line.
+    // If prices or tax were changed after the order was placed, only the result is shown.
+    var plain = o.total === was;
+    var html = '', t = 0;
+    for (var i = 0; i < D.flavors.length; i++) {
+      var f = D.flavors[i], q = S.qty[f.id] || 0;
+      if (q > 0) html += '<div class="kmc-line"><span>' + q + ' \u00d7 ' + esc(f.name) + '</span><span>' + (plain ? money(f.price * q) : '') + '</span></div>';
+      if (D.taxPercent > 0) t += Math.round(f.price * q * D.taxPercent / 100);
+    }
+    if (!html) html = '<div class="kmc-line kmc-empty"><span>No cakes on the order</span><span></span></div>';
+    if (plain) {
+      if (t > 0) html += '<div class="kmc-line"><span>Sales tax (' + esc(D.taxPercent) + '%)</span><span>' + money(t) + '</span></div>';
+      html += '<div class="kmc-line"><span>New total</span><span id="kmc-new-total">' + money(will) + '</span></div>' +
+        '<div class="kmc-line kmc-quiet"><span>Already paid</span><span id="kmc-paid">\u2212' + money(o.total) + '</span></div>';
+    }
+    html += '<div class="kmc-line kmc-total" id="kmc-due" data-cents="' + delta + '"><span>' + (delta > 0 ? 'To pay now' : (delta < 0 ? 'Refund to your card' : 'Nothing more to pay')) + '</span>' +
+      '<span id="kmc-total">' + money(Math.abs(delta)) + '</span></div>';
+    if (will > was && delta === 0) html += '<div class="kmc-fine">A difference under ' + money(D.minCharge) + ' is on us.</div>';
+    else if (!plain && delta !== 0) html += '<div class="kmc-fine">' + (delta > 0 ? 'The price difference between the cakes' + (D.taxPercent > 0 ? ', sales tax included.' : '.') : 'Worked out from what you paid for this order.') + '</div>';
+    $('lines').innerHTML = html;
+    $('policy').textContent = 'You can change or cancel this order until ' + cutoffOf(S.date || o.date) + '. After that, no changes or refunds.';
+    var m = changeMissing();
+    $('todo').innerHTML = m.map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    $('todo').hidden = m.length === 0 || S.busy;
+    $('save').disabled = m.length > 0 || S.busy;
+    $('back').disabled = S.busy;
+    $('save').textContent = S.busy ? (delta > 0 ? 'Opening secure checkout\u2026' : 'Saving\u2026')
+      : (delta > 0 ? 'Continue to payment \u00b7 ' + money(delta) : (delta < 0 ? 'Save changes \u00b7 refund ' + money(-delta) : 'Save changes'));
+    $('fine').textContent = delta > 0 ? 'Secure checkout by Stripe. Your order stays as it is unless this payment goes through.' : 'We will email you the new details.';
+  }
+
+  function saveChange() {
+    if (S.busy || changeMissing().length) return;
+    S.busy = true; hideError(); renderChange();
+    api('POST', {
+      a: 'change', o: M.no, t: M.t, date: S.date, time: S.time, qty: S.qty, expect: changeDelta(),
+      page: window.location.origin + window.location.pathname
+    }).then(function (j) {
+      if (j && j.ok && j.status === 'pay' && j.url) {
+        keepChange();
+        if (j.hold) store('pending', j.hold);
+        window.location.assign(j.url);
+        return;
+      }
+      if (j && j.ok && j.status === 'changed') { store('change', null); M.o = j.order; showChanged(j.order, 0, j.refunded || 0); return; }
+      S.busy = false;
+      var code = j && j.code, msg = (j && j.message) || 'Something went wrong. Please try again.';
+      // the order itself has moved on (cut-off passed, cancelled, already changed): show how it stands now
+      if (code === 'toolate' || code === 'off' || code === 'cancelled' || code === 'same' || code === 'notfound') { store('change', null); reloadOrder(msg); return; }
+      showFormError(msg); renderChange();
+      if (code === 'stale' || code === 'soldout' || code === 'toomany' || code === 'closed' || code === 'limit') refreshChange();
+    }).catch(function () {
+      S.busy = false;
+      showFormError('We couldn\u2019t reach the order system. Please check your connection and try again.');
+      renderChange();
+    });
+  }
+
+  /** Reads the order again and shows it, with a line saying why the customer is back here. */
+  function reloadOrder(note) {
+    var no = M.no, t = M.t;
+    clearTimeout(timer);
+    loading('Finding your order\u2026');
+    lookup(no, t, 2).then(function (j) {
+      if (!j || !j.ok) { panel('We couldn\u2019t find that order', esc((j && j.message) || 'Please use the link in your confirmation email.')); return; }
+      drawCancel(j.order, no, t, false, 0, note);
+    }).catch(function () {
+      panel('We couldn\u2019t load your order', 'Please check your connection and try again.', 'Try again');
+      $('retry').onclick = function () { reloadOrder(note); };
+    });
+  }
+
+  function sameOrder(a, b) {
+    return a.date === b.date && a.window === b.window && a.total === b.total && a.status === b.status && JSON.stringify(a.qty) === JSON.stringify(b.qty);
+  }
+
+  /** Keeps the change form current while it is open: sold-out dates, prices, and whether the order can still be changed. */
+  function refreshChange() {
+    clearTimeout(timer);
+    if (!$('change') || S.busy) { timer = setTimeout(refreshChange, 60000); return; }
+    var before = M.o, no = M.no, t = M.t;
+    api('GET', { a: 'lookup', o: no, t: t }, 1).then(function (j) {
+      if (!j || !j.ok || !$('change') || S.busy) return;
+      M = { no: no, t: t, o: j.order, form: j.form || null };
+      if (!j.order.canChange || !j.form) {
+        store('change', null);
+        drawCancel(j.order, no, t, false, 0, j.order.status !== 'cancelled' && j.order.canCancel ? 'This order can\u2019t be changed online right now. Questions? Email ' + j.order.help + '.' : '');
+        return;
+      }
+      if (!sameOrder(before, j.order)) { store('change', null); drawCancel(j.order, no, t, false, 0, 'This order was changed a moment ago. This is how it stands now.'); return; }
+      adoptForm();
+      if (S.date && D.dates[S.date] !== 'open') {
+        var gone = S.date; S.date = null; keepChange();
+        showFormError(shortDate(gone) + ' is no longer available. Please choose another date.');
+      }
+      renderCal(); renderCakes(); renderChange();
+    }).catch(function () {}).then(function () { if ($('change')) timer = setTimeout(refreshChange, 60000); });
+  }
+
+  /** The order after a change went through. paidMore / refunded: cents, either can be 0. */
+  function showChanged(o, paidMore, refunded) {
+    clearTimeout(timer);
+    shell('<div class="kmc-done" id="kmc-updated"><div class="kmc-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
+      '<h2>Your order is updated, ' + esc(o.firstName) + '.</h2>' +
+      '<p id="kmc-updated-text">Order <b>' + esc(o.no) + '</b> has been changed.' +
+      (paidMore ? ' Your payment of <b>' + money(paidMore) + '</b> went through.' : '') +
+      (refunded ? ' We have refunded <b>' + money(refunded) + '</b> to your original payment method. It usually shows up within 5 to 10 business days.' : '') +
+      ' An email with the new details is on its way.</p>' + orderBox(o, 'Paid') + afterList(o) +
+      '<p><a href="' + esc(cleanUrl()) + '" id="kmc-again">Back to the order page</a></p></div>');
+    scrollTop();
   }
 
   function scrollTop() { try { root.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { root.scrollIntoView(); } }
@@ -671,7 +971,15 @@
       confirmPaid(paid, 0);
       return;
     }
-    if (cancel) { showCancel(cancel); return; }
+    if (cancel) {
+      // Coming back from the payment page for a change without paying: the hold on any extra cakes is let go, and the order is as it was.
+      var hold = back || store('pending');
+      var mine = !!hold && hold.indexOf(cancel.split('.')[0] + '-C') === 0;      // a payment page for a change to this very order
+      if (back) { try { window.history.replaceState(null, '', cleanUrl('cancel=' + encodeURIComponent(cancel))); } catch (e) {} }
+      if (hold) { loading('Finding your order\u2026'); releasePending(hold).then(function (j) { showCancel(cancel, mine ? backNote(j) : ''); }); }
+      else showCancel(cancel);
+      return;
+    }
     if (back) {
       try { window.history.replaceState(null, '', cleanUrl()); } catch (e) {}
       loading('Loading the order form\u2026');
@@ -686,6 +994,12 @@
   window.addEventListener('pageshow', function (e) {
     if (!e.persisted || !root || !D) return;
     if ($('form')) { S.busy = false; renderSummary(); releasePending().then(function () { refresh(); }); }
+    else if ($('change') && M) {
+      // back from the payment page for a change: let go of it and show the order as it stands (the picks are kept for another try)
+      S.busy = false; renderChange();
+      if (store('pending')) releasePending().then(function (j) { reloadOrder(backNote(j)); });
+      else refreshChange();
+    }
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
